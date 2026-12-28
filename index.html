@@ -8,23 +8,26 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#111;color:#eee;font:17px/1.5 system-ui,sans-serif;text-align:center}
-main{max-width:440px;margin:0 auto;padding:28px 14px}
+main{max-width:680px;margin:0 auto;padding:24px 12px}
 button{font:inherit;border:0;cursor:pointer;touch-action:manipulation}
-#gramo{display:block;margin:0 auto 24px;background:none;padding:0}
-#disc{width:240px;height:240px;border-radius:50%;background:repeating-radial-gradient(#000 0 3px,#2a2a2a 3px 5px);display:grid;place-items:center;animation:spin 2.4s linear infinite paused}
-#disc img{width:196px;height:196px;border-radius:50%;object-fit:cover}
+#gramo{display:block;margin:0 auto 20px;background:none;padding:0}
+#disc{width:220px;height:220px;border-radius:50%;background:repeating-radial-gradient(#000 0 3px,#2a2a2a 3px 5px);display:grid;place-items:center;animation:spin 2.4s linear infinite paused}
+#disc img{width:178px;height:178px;border-radius:50%;object-fit:cover}
 .on #disc{animation-play-state:running}
 @keyframes spin{to{transform:rotate(360deg)}}
-.piano{position:relative;user-select:none;height:164px;width:100%}
-.keys{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;height:100%}
-.keys button{height:100%;padding:0 0 10px;background:#eee;color:#111;font-weight:700;font-size:13px;border-radius:0 0 8px 8px;display:flex;align-items:flex-end;justify-content:center}
+.piano-scroll{overflow-x:auto;padding-bottom:6px}
+.piano{position:relative;user-select:none;height:168px;min-width:560px;width:100%}
+.keys{display:grid;grid-template-columns:repeat(14,1fr);gap:2px;height:100%}
+.keys button{height:100%;padding:0 0 8px;background:#eee;color:#111;font-weight:700;font-size:12px;border-radius:0 0 7px 7px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px}
+.keys button span{font-size:10px;opacity:.65;font-weight:600}
 .keys button:active{background:#ccc}
-.keys-black{position:absolute;top:0;left:0;right:0;height:96px;pointer-events:none}
-.keys-black button{position:absolute;top:0;width:11.5%;height:100%;padding:0 0 8px;background:#222;color:#fff;font-size:10px;font-weight:700;border-radius:0 0 6px 6px;border:1px solid #555;border-top:0;pointer-events:auto;display:flex;align-items:flex-end;justify-content:center;transform:translateX(-50%)}
+.keys-black{position:absolute;top:0;left:0;right:0;height:98px;pointer-events:none}
+.keys-black button{position:absolute;top:0;width:5.4%;height:100%;padding:0 0 6px;background:#222;color:#fff;font-size:9px;font-weight:700;border-radius:0 0 5px 5px;border:1px solid #555;border-top:0;pointer-events:auto;display:flex;align-items:flex-end;justify-content:center;transform:translateX(-50%)}
 .keys-black button:active{background:#555}
-#controls{display:flex;gap:8px;justify-content:center;margin-top:14px}
-#clear{padding:6px 14px;border-radius:6px;background:#2a2a2a;color:#ddd;font-size:14px}
-#msg{min-height:26px;margin-top:12px;font-size:15px}
+#controls{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:14px}
+#clear,#undo{padding:6px 14px;border-radius:6px;background:#2a2a2a;color:#ddd;font-size:14px}
+#progress{font-size:13px;color:#aaa}
+#msg{min-height:26px;margin-top:10px;font-size:14px;word-break:break-word}
 [hidden]{display:none}
 body.open{background:#fff;color:#000;text-align:left;font-family:"Times New Roman",serif}
 #list{padding:8px 12px;overflow-wrap:anywhere}
@@ -43,11 +46,17 @@ body.open{background:#fff;color:#000;text-align:left;font-family:"Times New Roma
   <source src="melody.ogg" type="audio/ogg">
   <source src="melody.mp3" type="audio/mpeg">
 </audio>
-<div class="piano">
-  <div class="keys" id="keys"></div>
-  <div class="keys-black" id="keys-black"></div>
+<div class="piano-scroll">
+  <div class="piano">
+    <div class="keys" id="keys"></div>
+    <div class="keys-black" id="keys-black"></div>
+  </div>
 </div>
-<div id="controls"><button id="clear" type="button">Сброс</button></div>
+<div id="controls">
+  <button id="undo" type="button">Шаг назад</button>
+  <button id="clear" type="button">Сброс</button>
+  <span id="progress">0 / 13</span>
+</div>
 <p id="msg"></p>
 </main>
 <div id="list" hidden>
@@ -56,20 +65,59 @@ body.open{background:#fff;color:#000;text-align:left;font-family:"Times New Roma
 </div>
 <script>
 // ===== НАСТРОЙКИ =====
-const PASSWORD = ["СИ","СИ","РЕ","ДО#","ЛЯ","ДО#","ФА","СО"];
+// Мелодия с пиано-ролла: B4 D5 C#5 A4 C#5 E5 G5 F#5 D5 E5 F#5 E5 F#5
+const PASSWORD = [
+  "B4","D5","C#5","A4","C#5","E5","G5","F#5","D5","E5","F#5","E5","F#5"
+];
 const FILES = ["example.txt"];
 // =====================
 const $ = s => document.querySelector(s);
-const WHITE = {"ДО":523.25,"РЕ":587.33,"МИ":659.25,"ФА":698.46,"СО":783.99,"ЛЯ":880.00,"СИ":987.77};
-const BLACK = [
-  {name:"ДО#",freq:554.37,left:"14.2857%"},
-  {name:"РЕ#",freq:622.25,left:"28.5714%"},
-  {name:"ФА#",freq:739.99,left:"57.1429%"},
-  {name:"СО#",freq:830.61,left:"71.4286%"},
-  {name:"ЛЯ#",freq:932.33,left:"85.7143%"}
+
+const NOTES = [
+  { id:"C4", ru:"ДО", oct:"4", freq:261.63, black:false },
+  { id:"C#4", ru:"ДО#", oct:"4", freq:277.18, black:true },
+  { id:"D4", ru:"РЕ", oct:"4", freq:293.66, black:false },
+  { id:"D#4", ru:"РЕ#", oct:"4", freq:311.13, black:true },
+  { id:"E4", ru:"МИ", oct:"4", freq:329.63, black:false },
+  { id:"F4", ru:"ФА", oct:"4", freq:349.23, black:false },
+  { id:"F#4", ru:"ФА#", oct:"4", freq:369.99, black:true },
+  { id:"G4", ru:"СО", oct:"4", freq:392.00, black:false },
+  { id:"G#4", ru:"СО#", oct:"4", freq:415.30, black:true },
+  { id:"A4", ru:"ЛЯ", oct:"4", freq:440.00, black:false },
+  { id:"A#4", ru:"ЛЯ#", oct:"4", freq:466.16, black:true },
+  { id:"B4", ru:"СИ", oct:"4", freq:493.88, black:false },
+
+  { id:"C5", ru:"ДО", oct:"5", freq:523.25, black:false },
+  { id:"C#5", ru:"ДО#", oct:"5", freq:554.37, black:true },
+  { id:"D5", ru:"РЕ", oct:"5", freq:587.33, black:false },
+  { id:"D#5", ru:"РЕ#", oct:"5", freq:622.25, black:true },
+  { id:"E5", ru:"МИ", oct:"5", freq:659.25, black:false },
+  { id:"F5", ru:"ФА", oct:"5", freq:698.46, black:false },
+  { id:"F#5", ru:"ФА#", oct:"5", freq:739.99, black:true },
+  { id:"G5", ru:"СО", oct:"5", freq:783.99, black:false },
+  { id:"G#5", ru:"СО#", oct:"5", freq:830.61, black:true },
+  { id:"A5", ru:"ЛЯ", oct:"5", freq:880.00, black:false },
+  { id:"A#5", ru:"ЛЯ#", oct:"5", freq:932.33, black:true },
+  { id:"B5", ru:"СИ", oct:"5", freq:987.77, black:false }
 ];
-const ALL_NOTES = {...WHITE};
-BLACK.forEach(b => ALL_NOTES[b.name] = b.freq);
+const NOTE_MAP = Object.fromEntries(NOTES.map(n => [n.id, n]));
+
+// Относительные шаги мелодии (в долях такта для демо-синтеза)
+const DEMO_SEQ = [
+  { id:"B4",  delay:0,    dur:0.45 },
+  { id:"D5",  delay:0.55, dur:0.35 },
+  { id:"C#5", delay:0.95, dur:0.35 },
+  { id:"A4",  delay:1.45, dur:0.45 },
+  { id:"C#5", delay:2.05, dur:0.45 },
+  { id:"E5",  delay:2.65, dur:0.45 },
+  { id:"G5",  delay:3.20, dur:0.45 },
+  { id:"F#5", delay:3.75, dur:0.55 },
+  { id:"D5",  delay:4.65, dur:0.45 },
+  { id:"E5",  delay:5.65, dur:0.45 },
+  { id:"F#5", delay:6.25, dur:0.45 },
+  { id:"E5",  delay:6.95, dur:0.45 },
+  { id:"F#5", delay:7.65, dur:0.55 }
+];
 
 const audio = $("#melody");
 let ctx, played = [], timers = [], demoPlaying = false;
@@ -86,7 +134,7 @@ function beep(f, dur){
     o.type = "triangle";
     o.frequency.setValueAtTime(f, t);
     g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(0.28, t + 0.015);
+    g.gain.linearRampToValueAtTime(0.26, t + 0.015);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g).connect(c.destination);
     o.start(t); o.stop(t + dur + 0.02);
@@ -101,14 +149,17 @@ function stopAll(){
   $("#gramo").classList.remove("on");
 }
 function playSynthFallback(){
-  $("#msg").textContent = "OGG не поддерживается, играет синтез...";
-  PASSWORD.forEach((n, i) => timers.push(setTimeout(() => beep(ALL_NOTES[n], 0.45), i * 550)));
-  timers.push(setTimeout(() => { stopAll(); $("#msg").textContent = ""; }, PASSWORD.length * 550 + 250));
+  $("#msg").textContent = "OGG не найден, играет мелодия с пиано-ролла...";
+  DEMO_SEQ.forEach(step => {
+    timers.push(setTimeout(() => beep(NOTE_MAP[step.id].freq, step.dur), step.delay * 1000));
+  });
+  timers.push(setTimeout(() => { stopAll(); $("#msg").textContent = ""; }, 8400));
 }
 
 $("#gramo").onclick = () => {
   if (demoPlaying) { stopAll(); $("#msg").textContent = "Остановлено"; return; }
   played = [];
+  updateProgress();
   demoPlaying = true;
   $("#gramo").classList.add("on");
   $("#msg").textContent = "Играет melody.ogg...";
@@ -118,7 +169,21 @@ $("#gramo").onclick = () => {
 audio.onended = () => { stopAll(); $("#msg").textContent = ""; };
 audio.onerror = () => { if (demoPlaying) playSynthFallback(); };
 
-$("#clear").onclick = () => { stopAll(); played = []; $("#msg").textContent = "Сброшено"; };
+function updateProgress(){
+  $("#progress").textContent = played.length + " / " + PASSWORD.length;
+}
+$("#undo").onclick = () => {
+  if (demoPlaying || !played.length) return;
+  played.pop();
+  updateProgress();
+  $("#msg").textContent = played.map(id => NOTE_MAP[id].ru + NOTE_MAP[id].oct).join(" – ");
+};
+$("#clear").onclick = () => {
+  stopAll();
+  played = [];
+  updateProgress();
+  $("#msg").textContent = "Сброшено";
+};
 
 function openList(){
   stopAll();
@@ -137,22 +202,46 @@ function openList(){
     }).catch(()=>{});
   });
 }
-function pressNote(n){
+function pressNote(id){
   if (demoPlaying) return;
-  beep(ALL_NOTES[n], 0.3);
-  played.push(n);
-  $("#msg").textContent = played.join(" – ");
+  const note = NOTE_MAP[id];
+  beep(note.freq, 0.3);
+  played.push(id);
+  updateProgress();
+  $("#msg").textContent = played.map(k => NOTE_MAP[k].ru + NOTE_MAP[k].oct).join(" – ");
   if (played.length < PASSWORD.length) return;
-  if (played.join("|") === PASSWORD.join("|")) openList();
-  else { $("#msg").textContent = "Неверно (" + played.join(" – ") + ")"; played = []; }
+  if (played.join("|") === PASSWORD.join("|")) {
+    openList();
+  } else {
+    $("#msg").textContent = "Неверно (" + played.map(k => NOTE_MAP[k].ru + NOTE_MAP[k].oct).join(" – ") + ")";
+    played = [];
+    updateProgress();
+  }
 }
-Object.keys(WHITE).forEach(n => {
-  const b = document.createElement("button"); b.type = "button"; b.textContent = n;
-  b.onclick = () => pressNote(n); $("#keys").append(b);
+
+const whiteNotes = NOTES.filter(n => !n.black);
+whiteNotes.forEach(n => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.innerHTML = `${n.ru}<span>${n.oct}</span>`;
+  b.onclick = () => pressNote(n.id);
+  $("#keys").append(b);
 });
-BLACK.forEach(k => {
-  const b = document.createElement("button"); b.type = "button"; b.textContent = k.name; b.style.left = k.left;
-  b.onclick = () => pressNote(k.name); $("#keys-black").append(b);
+
+// Позиции чёрных клавиш по границам 14 белых клавиш (C4..B5)
+const blackPositions = {
+  "C#4": 1, "D#4": 2, "F#4": 4, "G#4": 5, "A#4": 6,
+  "C#5": 8, "D#5": 9, "F#5": 11, "G#5": 12, "A#5": 13
+};
+NOTES.filter(n => n.black).forEach(n => {
+  const idx = blackPositions[n.id];
+  if (idx === undefined) return;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = n.ru;
+  b.style.left = ((idx / whiteNotes.length) * 100) + "%";
+  b.onclick = () => pressNote(n.id);
+  $("#keys-black").append(b);
 });
 </script>
 </body>
